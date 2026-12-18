@@ -192,8 +192,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <aside
       className={cn(
-        "flex h-full min-h-0 shrink-0 flex-col overflow-hidden border-r border-border bg-bg-secondary transition-[width] duration-200",
-        collapsed ? "w-[68px]" : "w-full sm:w-[286px]",
+        "flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-r border-border bg-bg-secondary transition-[width] duration-200",
+        collapsed ? "sm:w-[68px]" : "sm:w-[286px]",
       )}
       aria-label="Workspace navigation"
     >
@@ -300,7 +300,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   onClick={onNavigate}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition",
+                    "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition",
                     active
                       ? "bg-primary-soft text-text"
                       : "text-muted hover:bg-surface-3/60 hover:text-text",
@@ -322,7 +322,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               <Link
                 href="/admin"
                 onClick={onNavigate}
-                className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-muted transition hover:bg-surface-3/60 hover:text-text"
+                className="flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-muted transition hover:bg-surface-3/60 hover:text-text"
               >
                 <Shield className="size-4 shrink-0 text-faint" aria-hidden />
                 Admin Dashboard
@@ -332,8 +332,8 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
           {/* CHAT HISTORY */}
           <div className="mt-3 flex min-h-[180px] flex-1 flex-col overflow-hidden border-t border-border pt-2">
-            <div className="flex shrink-0 items-center justify-between px-4 pb-2">
-              <h2 className="text-[11px] font-bold uppercase tracking-wider text-text">
+            <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2">
+              <h2 className="truncate text-[11px] font-bold uppercase tracking-wider text-text">
                 {showArchived ? "Archived chats" : "Recent conversations"}
               </h2>
 
@@ -341,7 +341,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 type="button"
                 onClick={() => setShowArchived((value) => !value)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted transition hover:bg-surface-3 hover:text-text",
+                  "inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-muted transition hover:bg-surface-3 hover:text-text",
                   showArchived && "text-primary",
                 )}
                 aria-pressed={showArchived}
@@ -355,10 +355,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               {loading ? (
                 <ul className="space-y-1.5 px-1">
                   {[0, 1, 2, 3].map((index) => (
-                    <li
-                      key={index}
-                      className="skeleton h-9 rounded-lg"
-                    />
+                    <li key={index} className="skeleton h-9 rounded-lg" />
                   ))}
                 </ul>
               ) : conversations.length === 0 ? (
@@ -401,7 +398,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                               onClick={onNavigate}
                               title={conversation.title}
                               className={cn(
-                                "flex min-h-9 items-center gap-2 rounded-lg border border-transparent py-2 pl-2.5 pr-9 text-[13px] font-medium transition",
+                                "flex min-h-10 items-center gap-2 rounded-lg border border-transparent py-2 pl-2.5 pr-9 text-[13px] font-medium transition",
                                 active
                                   ? "border-primary/20 bg-primary-soft text-text"
                                   : "text-text hover:border-border hover:bg-surface-3",
@@ -430,7 +427,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                                 )
                               }
                               aria-label={`Actions for ${conversation.title}`}
-                              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted opacity-100 transition hover:bg-surface hover:text-text sm:opacity-0 sm:group-hover:opacity-100"
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-2 text-muted transition hover:bg-surface hover:text-text sm:opacity-0 sm:group-hover:opacity-100"
                               data-open={menuFor === conversation.id}
                             >
                               <MoreHorizontal className="size-3.5" />
@@ -502,7 +499,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           </div>
 
           {/* USER ACCOUNT AND USAGE */}
-          <div className="shrink-0 border-t border-border bg-bg-secondary px-3 py-3">
+          <div className="shrink-0 border-t border-border bg-bg-secondary px-3 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
             {quota ? (
               <div className="mb-3 space-y-2">
                 <Meter
@@ -518,6 +515,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
                 <Link
                   href="/app/settings"
+                  onClick={onNavigate}
                   className="text-[11px] text-faint underline-offset-2 hover:text-accent hover:underline"
                 >
                   Manage plan and usage
@@ -590,6 +588,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 href={item.href}
                 title={item.label}
                 aria-label={item.label}
+                onClick={onNavigate}
                 className={cn(
                   "grid size-10 place-items-center rounded-lg transition",
                   active
@@ -703,7 +702,7 @@ function MenuItem({
       role="menuitem"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition hover:bg-surface-3",
+        "flex min-h-10 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition hover:bg-surface-3",
         tone === "danger"
           ? "text-danger hover:bg-danger/10"
           : "text-muted hover:text-text",
@@ -715,7 +714,7 @@ function MenuItem({
   );
 }
 
-/** Mobile shell: hamburger opens the sidebar in a drawer. */
+/** Responsive mobile shell: hamburger opens the sidebar in a drawer. */
 export function MobileSidebar({
   children,
 }: {
@@ -723,33 +722,63 @@ export function MobileSidebar({
 }) {
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 right-4 z-50 grid size-12 place-items-center rounded-full border border-border bg-surface text-text shadow-[0_16px_40px_-12px_rgba(2,6,23,0.8)] lg:hidden"
+        className="fixed left-4 top-4 z-50 grid size-11 place-items-center rounded-xl border border-border bg-surface text-text shadow-lg lg:hidden"
         aria-label="Open navigation"
         aria-expanded={open}
+        aria-controls="mobile-navigation-drawer"
       >
-        {open ? (
-          <X className="size-5" />
-        ) : (
-          <Menu className="size-5" />
-        )}
+        <Menu className="size-5" />
       </button>
 
       {open ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div
-            className="absolute inset-0 bg-[#04070d]/70 backdrop-blur-sm"
+        <div className="fixed inset-0 z-[100] lg:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 size-full bg-black/65 backdrop-blur-sm"
             onClick={() => setOpen(false)}
-            aria-hidden
+            aria-label="Close navigation"
           />
 
-          <div className="absolute inset-y-0 left-0 w-[86%] max-w-xs animate-slide-up">
-            {children}
+          <div
+            id="mobile-navigation-drawer"
+            className="absolute inset-y-0 left-0 w-[88%] max-w-[340px] overflow-hidden shadow-2xl"
+          >
+            <div className="h-full w-full">
+              {children}
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="absolute right-4 top-4 z-[101] grid size-10 place-items-center rounded-full border border-white/20 bg-surface text-text"
+            aria-label="Close navigation"
+          >
+            <X className="size-5" />
+          </button>
         </div>
       ) : null}
     </>
