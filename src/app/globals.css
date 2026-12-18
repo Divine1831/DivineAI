@@ -1,3 +1,4 @@
+
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
@@ -74,23 +75,28 @@
   --animate-pulse-ring: pulse-ring 2s ease-out infinite;
 }
 
+/* -------------------------------- Animations ------------------------------- */
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
 @keyframes slide-up {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
 @keyframes shimmer {
   from { background-position: -400px 0; }
   to { background-position: 400px 0; }
 }
+
 @keyframes pulse-ring {
   0% { box-shadow: 0 0 0 0 var(--ring); }
   70% { box-shadow: 0 0 0 10px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
+
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.15; }
@@ -98,18 +104,27 @@
 
 /* --------------------------------- Base ---------------------------------- */
 * {
+  box-sizing: border-box;
   border-color: var(--border);
 }
 
 html {
   color-scheme: light;
   scroll-behavior: smooth;
+  width: 100%;
+  min-height: 100%;
+  overflow-x: clip;
 }
+
 html.dark {
   color-scheme: dark;
 }
 
 body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  overflow-x: clip;
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
@@ -134,23 +149,28 @@ body {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
 }
+
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
+
 *::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: content-box;
 }
+
 *::-webkit-scrollbar-thumb:hover {
   background: var(--faint);
   background-clip: content-box;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -160,7 +180,8 @@ body {
 
 /* ------------------------------- Utilities ------------------------------- */
 .surface-gradient {
-  background-image: radial-gradient(1200px 600px at 12% -10%, rgba(99, 102, 241, 0.18), transparent 60%),
+  background-image:
+    radial-gradient(1200px 600px at 12% -10%, rgba(99, 102, 241, 0.18), transparent 60%),
     radial-gradient(900px 500px at 92% 4%, rgba(56, 189, 248, 0.14), transparent 55%);
 }
 
@@ -170,7 +191,8 @@ body {
 }
 
 .grid-pattern {
-  background-image: linear-gradient(to right, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px),
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px),
     linear-gradient(to bottom, color-mix(in oklab, var(--border) 60%, transparent) 1px, transparent 1px);
   background-size: 44px 44px;
   mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 40%, transparent 100%);
@@ -198,33 +220,55 @@ body {
 .markdown {
   line-height: 1.72;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
+
 .markdown > *:first-child { margin-top: 0; }
 .markdown > *:last-child { margin-bottom: 0; }
-.markdown h1, .markdown h2, .markdown h3, .markdown h4 {
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
   font-weight: 600;
   letter-spacing: -0.015em;
   margin: 1.5em 0 0.6em;
   line-height: 1.28;
 }
+
 .markdown h1 { font-size: 1.55rem; }
 .markdown h2 { font-size: 1.3rem; }
 .markdown h3 { font-size: 1.1rem; }
 .markdown h4 { font-size: 1rem; }
+
 .markdown p { margin: 0.85em 0; }
-.markdown ul, .markdown ol { margin: 0.85em 0; padding-left: 1.35em; }
+.markdown ul,
+.markdown ol {
+  margin: 0.85em 0;
+  padding-left: 1.35em;
+}
+
 .markdown ul { list-style: disc; }
 .markdown ol { list-style: decimal; }
 .markdown li { margin: 0.32em 0; }
 .markdown li::marker { color: var(--muted); }
+
 .markdown a {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent);
 }
-.markdown a:hover { text-decoration-color: var(--accent); }
-.markdown strong { font-weight: 650; color: var(--text); }
+
+.markdown a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.markdown strong {
+  font-weight: 650;
+  color: var(--text);
+}
+
 .markdown blockquote {
   margin: 1em 0;
   padding: 0.4em 1em;
@@ -233,7 +277,12 @@ body {
   border-radius: 0 10px 10px 0;
   color: var(--muted);
 }
-.markdown hr { margin: 1.6em 0; border-color: var(--border); }
+
+.markdown hr {
+  margin: 1.6em 0;
+  border-color: var(--border);
+}
+
 .markdown code:not(pre code) {
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -243,12 +292,14 @@ body {
   border: 1px solid var(--border);
   color: var(--accent);
 }
+
 .markdown pre {
   margin: 1em 0;
   padding: 0;
   background: transparent;
   overflow: visible;
 }
+
 .markdown table {
   width: 100%;
   border-collapse: collapse;
@@ -257,15 +308,26 @@ body {
   display: block;
   overflow-x: auto;
 }
-.markdown th, .markdown td {
+
+.markdown th,
+.markdown td {
   border: 1px solid var(--border);
   padding: 0.5em 0.75em;
   text-align: left;
 }
-.markdown th { background: var(--surface-2); font-weight: 600; }
-.markdown img { max-width: 100%; border-radius: 12px; }
 
-/* Code blocks + highlight.js tokens */
+.markdown th {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+
+/* ----------------------------- Code blocks ------------------------------- */
 .code-block {
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -273,6 +335,7 @@ body {
   background: var(--surface-2);
   margin: 1em 0;
 }
+
 .code-block__head {
   display: flex;
   align-items: center;
@@ -284,6 +347,7 @@ body {
   font-size: 0.75rem;
   color: var(--muted);
 }
+
 .code-block pre {
   margin: 0;
   padding: 0.95rem 1rem;
@@ -293,44 +357,87 @@ body {
   line-height: 1.65;
   background: transparent;
 }
-.hljs-comment, .hljs-quote { color: #7c8aa5; font-style: italic; }
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section, .hljs-doctag, .hljs-type, .hljs-name, .hljs-strong { color: #c792ea; }
-.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: #9ece6a; }
-.hljs-number, .hljs-variable, .hljs-template-variable, .hljs-symbol, .hljs-bullet { color: #ff9e64; }
-.hljs-title, .hljs-title.function_, .hljs-function .hljs-title { color: #82aaff; }
-.hljs-built_in, .hljs-class .hljs-title, .hljs-title.class_ { color: #7dd3fc; }
-.hljs-attr, .hljs-attribute, .hljs-property { color: #7dd3fc; }
+
+.hljs-comment,
+.hljs-quote {
+  color: #7c8aa5;
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-section,
+.hljs-doctag,
+.hljs-type,
+.hljs-name,
+.hljs-strong {
+  color: #c792ea;
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: #9ece6a;
+}
+
+.hljs-number,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-symbol,
+.hljs-bullet {
+  color: #ff9e64;
+}
+
+.hljs-title,
+.hljs-title.function_,
+.hljs-function .hljs-title {
+  color: #82aaff;
+}
+
+.hljs-built_in,
+.hljs-class .hljs-title,
+.hljs-title.class_ {
+  color: #7dd3fc;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property {
+  color: #7dd3fc;
+}
+
 .hljs-tag { color: #94a3b8; }
-.hljs-selector-class, .hljs-selector-id, .hljs-selector-attr { color: #f07178; }
-.hljs-deletion { color: #f07178; }
+
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-selector-attr,
+.hljs-deletion {
+  color: #f07178;
+}
+
 .hljs-meta { color: #89ddff; }
 .hljs-params { color: #e2e8f0; }
 .hljs-punctuation { color: #a6accd; }
 
-/* ==========================================
-   DIVINE AI — ALL DEVICE RESPONSIVENESS
-   ========================================== */
+/* ======================== ALL DEVICE RESPONSIVENESS ======================= */
 
-/* Prevent horizontal overflow */
-html,
-body {
-  width: 100%;
-  min-height: 100%;
-  overflow-x: hidden;
-}
-
-* {
-  box-sizing: border-box;
-}
-
+/* Media and content must stay inside their containers */
 img,
 video,
-canvas,
-svg {
+canvas {
   max-width: 100%;
+  height: auto;
 }
 
-/* Better touch interaction */
+/* Icons should keep their natural dimensions */
+svg {
+  flex-shrink: 0;
+}
+
+/* Normal interactive controls */
 button,
 a,
 input,
@@ -339,13 +446,32 @@ select {
   touch-action: manipulation;
 }
 
+/* Inputs must remain interactive */
+input,
+textarea,
+select,
+[contenteditable="true"] {
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Ensure form controls remain visible and usable */
+input,
+textarea,
+select,
+button {
+  font-family: inherit;
+}
+
 input,
 textarea,
 select {
   font-size: 16px;
+  max-width: 100%;
 }
 
-/* Tablets */
+/* Tablet screens */
 @media (max-width: 1024px) {
   .markdown {
     font-size: 0.97rem;
@@ -356,7 +482,7 @@ select {
   }
 }
 
-/* Phones */
+/* Phone screens */
 @media (max-width: 640px) {
   html {
     scroll-behavior: auto;
@@ -371,17 +497,9 @@ select {
     line-height: 1.7;
   }
 
-  .markdown h1 {
-    font-size: 1.35rem;
-  }
-
-  .markdown h2 {
-    font-size: 1.15rem;
-  }
-
-  .markdown h3 {
-    font-size: 1.02rem;
-  }
+  .markdown h1 { font-size: 1.35rem; }
+  .markdown h2 { font-size: 1.15rem; }
+  .markdown h3 { font-size: 1.02rem; }
 
   .code-block {
     border-radius: 10px;
@@ -426,10 +544,41 @@ select {
   }
 }
 
-/* Accessibility: comfortable touch targets */
+/* Comfortable touch targets without forcing control heights */
 @media (pointer: coarse) {
   button,
   a {
-    min-height: 40px;
+    touch-action: manipulation;
+  }
+}
+
+/* ============================ CHAT INPUT FIX ============================== */
+
+/* Keep the composer above surrounding content */
+textarea,
+input,
+[contenteditable="true"] {
+  pointer-events: auto;
+  position: relative;
+  z-index: 2;
+}
+
+/* Keep the typing area usable on mobile */
+@media (max-width: 768px) {
+  textarea,
+  input,
+  [contenteditable="true"] {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    font-size: 16px;
+    touch-action: auto;
+  }
+}
+
+/* Avoid oversized controls on short screens */
+@media (max-height: 500px) and (max-width: 900px) {
+  textarea {
+    max-height: 120px;
   }
 }
