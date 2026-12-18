@@ -306,3 +306,130 @@ body {
 .hljs-meta { color: #89ddff; }
 .hljs-params { color: #e2e8f0; }
 .hljs-punctuation { color: #a6accd; }
+
+/* ==========================================
+   DIVINE AI — ALL DEVICE RESPONSIVENESS
+   ========================================== */
+
+/* Prevent horizontal overflow */
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  overflow-x: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+/* Better touch interaction */
+button,
+a,
+input,
+textarea,
+select {
+  touch-action: manipulation;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+/* Tablets */
+@media (max-width: 1024px) {
+  .markdown {
+    font-size: 0.97rem;
+  }
+
+  .code-block pre {
+    font-size: 0.8rem;
+  }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body {
+    font-size: 14px;
+  }
+
+  .markdown {
+    font-size: 0.94rem;
+    line-height: 1.7;
+  }
+
+  .markdown h1 {
+    font-size: 1.35rem;
+  }
+
+  .markdown h2 {
+    font-size: 1.15rem;
+  }
+
+  .markdown h3 {
+    font-size: 1.02rem;
+  }
+
+  .code-block {
+    border-radius: 10px;
+    margin: 0.8rem 0;
+  }
+
+  .code-block pre {
+    padding: 0.75rem;
+    font-size: 0.76rem;
+    overflow-x: auto;
+  }
+
+  .markdown table {
+    font-size: 0.8rem;
+  }
+
+  .markdown th,
+  .markdown td {
+    padding: 0.4rem;
+  }
+
+  .glass {
+    backdrop-filter: blur(10px);
+  }
+}
+
+/* Small phones */
+@media (max-width: 380px) {
+  .markdown {
+    font-size: 0.9rem;
+  }
+
+  .code-block pre {
+    font-size: 0.7rem;
+  }
+}
+
+/* Large desktop screens */
+@media (min-width: 1440px) {
+  .markdown {
+    font-size: 1.02rem;
+  }
+}
+
+/* Accessibility: comfortable touch targets */
+@media (pointer: coarse) {
+  button,
+  a {
+    min-height: 40px;
+  }
+}
