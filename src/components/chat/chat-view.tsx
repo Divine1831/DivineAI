@@ -384,7 +384,22 @@ export function ChatView({
     ) => {
       const payloadText = text.trim();
 
-      if (!payloadText || submitLockRef.current) return;
+      // Allow an image or document to be sent without typed text.
+      const hasAttachments = options.regenerate
+        ? Boolean(options.documentIds?.length)
+        : attachments.length > 0;
+
+      if (
+        (!payloadText && !hasAttachments) ||
+        submitLockRef.current
+      ) {
+        return;
+      }
+
+      // Automatically instruct Gemini when the user sends only an image.
+      const messageText =
+        payloadText ||
+        "Please analyze the attached image and describe what you see.";
 
       submitLockRef.current = true;
 
@@ -401,7 +416,7 @@ export function ChatView({
           const optimistic: MessageView = {
             id: `temp-${Date.now()}`,
             role: "user",
-            content: payloadText,
+            content: messageText,
             status: "complete",
             error: null,
             modelId,
@@ -409,7 +424,11 @@ export function ChatView({
             mode,
             persona,
             citations: null,
-            attachments: null,
+            attachments: attachments.map((attachment) => ({
+              id: attachment.id,
+              name: attachment.name,
+              mimeType: attachment.mimeType,
+            })),
             feedback: null,
             promptTokens: 0,
             completionTokens: 0,
@@ -432,7 +451,7 @@ export function ChatView({
 
         const result = await send({
           conversationId: id,
-          message: payloadText,
+          message: messageText,
           mode,
           persona,
           modelId: modelId ?? undefined,
@@ -486,9 +505,7 @@ export function ChatView({
       return;
     }
 
-    // MessageView may contain attachment metadata. If it does not,
-    // the server can still regenerate the text, but cannot restore
-    // old files from this component alone.
+    // Recover attachment IDs from the saved message metadata.
     const messageAttachments = (
       lastUser as MessageView & {
         attachments?: {
