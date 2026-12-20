@@ -11,9 +11,21 @@ import {
   audit,
 } from "@/lib/data";
 import { limitsConfig } from "@/lib/env";
-import { buildSystemPrompt, MODE_INSTRUCTIONS, titlePrompt } from "@/lib/ai/prompts";
-import { getAvailableModels, modelsForMode, routeModel } from "@/lib/ai/registry";
-import { complete, runTurn, type EngineEvent } from "@/lib/ai/engine";
+import {
+  buildSystemPrompt,
+  MODE_INSTRUCTIONS,
+  titlePrompt,
+} from "@/lib/ai/prompts";
+import {
+  getAvailableModels,
+  modelsForMode,
+  routeModel,
+} from "@/lib/ai/registry";
+import {
+  complete,
+  runTurn,
+  type EngineEvent,
+} from "@/lib/ai/engine";
 import { toolsForContext } from "@/lib/ai/tools";
 import { retrieveRelevantMemories } from "@/lib/memory";
 import { modeAllowed } from "@/lib/plans";
@@ -21,7 +33,11 @@ import { enforceRateLimit } from "@/lib/security/rate-limit";
 import { requireUser } from "@/lib/security/session";
 import { chatSchema, parse } from "@/lib/security/validation";
 import { stripControlTokens } from "@/lib/security/sanitize";
-import { assertQuota, getFlag, recordUsage } from "@/lib/usage/quota";
+import {
+  assertQuota,
+  getFlag,
+  recordUsage,
+} from "@/lib/usage/quota";
 import { deriveTitle, estimateTokens } from "@/lib/utils";
 import { readStoredFile } from "@/lib/documents/storage";
 import type {
@@ -43,6 +59,7 @@ export const maxDuration = 300;
  * - Persistent conversation history
  * - Uploaded documents
  * - Uploaded images sent to vision-capable providers
+ * - Image-only messages without requiring typed text
  * - Memories and project instructions
  * - Tools and citations
  * - Streaming responses
@@ -61,10 +78,40 @@ export async function POST(request: Request) {
       60_000,
     );
 
-    const body = parse(
-      chatSchema,
-      await request.json().catch(() => ({})),
-    );
+    // Allow an empty message when one or more files are attached.
+    // The automatic instruction means the user does not need to type anything.
+    const rawBody = await request.json().catch(() => ({}));
+
+    const rawRecord =
+      rawBody && typeof rawBody === "object"
+        ? (rawBody as Record<string, unknown>)
+        : {};
+
+    const rawMessage =
+      typeof rawRecord.message === "string"
+        ? rawRecord.message.trim()
+        : "";
+
+    const hasDocumentIds =
+      Array.isArray(rawRecord.documentIds) &&
+      rawRecord.documentIds.length > 0;
+
+    if (!rawMessage && !hasDocumentIds) {
+      throw Object.assign(
+        new Error("Type a message or attach a file before sending."),
+        {
+          status: 400,
+          code: "empty_message",
+        },
+      );
+    }
+
+    const body = parse(chatSchema, {
+      ...rawRecord,
+      message:
+        rawMessage ||
+        "Please analyze the attached image or file. Describe what it contains and explain any important details.",
+    });
 
     const conversation = await getOwnedConversation(
       ctx.userId,
@@ -120,6 +167,71 @@ export async function POST(request: Request) {
     }
 
     const model = route.model;
+
+    // ----- uploaded documents and images -----
+
+    const ownedDocuments = body.documentIds?.length
+      ? await getOwnedDocuments(
+          ctx.userId,
+          body.documentIds,
+        )
+      : [];
+
+    const documents = ownedDocuments
+      .filter(
+        (doc) =>
+          doc.textContent &&
+          doc.textContent.length > 0 &&
+          !doc.mimeType.startsWith("image/"),
+      )
+      .map((doc) => ({
+        name: doc.name,
+        text: doc.textContent as string,
+      }));
+
+    const imageDocuments = ownedDocuments.filter(
+      (doc) => doc.mimeType.startsWith("image/"),
+    );
+
+    const uploadedImages: {
+      mimeType: string;
+      base64: string;
+    }[] = [];
+
+    for (const doc of imageDocuments) {
+      if (!doc.storagePath) {
+        throw Object.assign(
+          new Error(
+            `The image "${doc.name}" has no storage location.`,
+          ),
+          {
+            status: 400,
+            code: "image_storage_missing",
+          },
+        );
+      }
+
+      const imageBytes = await readStoredFile(
+        doc.storagePath,
+      );
+
+      if (!imageBytes) {
+        throw Object.assign(
+          new Error(
+            `Could not read "${doc.name}" from Supabase Storage. Please upload the image again.`,
+          ),
+          {
+            status: 404,
+            code: "image_not_found",
+          },
+        );
+      }
+
+      uploadedImages.push({
+        mimeType: doc.mimeType,
+        base64: imageBytes.toString("base64"),
+      });
+    }
 
     // ----- conversation history -----
 
@@ -199,74 +311,8 @@ export async function POST(request: Request) {
       ]);
     }
 
-    // ----- uploaded documents and images -----
+    // ----- attach uploaded images to the latest user message -----
 
-    const ownedDocuments = body.documentIds?.length
-      ? await getOwnedDocuments(
-          ctx.userId,
-          body.documentIds,
-        )
-      : [];
-
-    // Only text documents are added to the system prompt.
-    const documents = ownedDocuments
-      .filter(
-        (doc) =>
-          doc.textContent &&
-          doc.textContent.length > 0 &&
-          !doc.mimeType.startsWith("image/"),
-      )
-      .map((doc) => ({
-        name: doc.name,
-        text: doc.textContent as string,
-      }));
-
-    // Images must be read from private Supabase Storage.
-    const imageDocuments = ownedDocuments.filter(
-      (doc) => doc.mimeType.startsWith("image/"),
-    );
-
-    const uploadedImages: {
-      mimeType: string;
-      base64: string;
-    }[] = [];
-
-    for (const doc of imageDocuments) {
-      if (!doc.storagePath) {
-        throw Object.assign(
-          new Error(
-            `The image "${doc.name}" has no storage location.`,
-          ),
-          {
-            status: 400,
-            code: "image_storage_missing",
-          },
-        );
-      }
-
-      const imageBytes = await readStoredFile(
-        doc.storagePath,
-      );
-
-      if (!imageBytes) {
-        throw Object.assign(
-          new Error(
-            `Could not read "${doc.name}" from Supabase Storage. Please upload the image again.`,
-          ),
-          {
-            status: 404,
-            code: "image_not_found",
-          },
-        );
-      }
-
-      uploadedImages.push({
-        mimeType: doc.mimeType,
-        base64: imageBytes.toString("base64"),
-      });
-    }
-
-    // Attach uploaded images to the latest user message.
     if (uploadedImages.length > 0) {
       const lastMessage = history[history.length - 1];
 
@@ -431,6 +477,7 @@ export async function POST(request: Request) {
             onEvent: (event: EngineEvent) => {
               if (event.type === "delta") {
                 collected += event.text;
+
                 send("delta", {
                   text: event.text,
                 });
@@ -443,6 +490,7 @@ export async function POST(request: Request) {
                 send("tool", event);
               } else if (event.type === "citations") {
                 citations = event.citations;
+
                 send("citations", {
                   citations,
                 });
@@ -540,8 +588,7 @@ export async function POST(request: Request) {
               status: "error",
               error: safe,
             })
-            .where(eq(messages.id, assistantMessageId!))
-            .catch(() => undefined);
+            .where(eq(messages.id, assistantMessageId!));
 
           await recordUsage({
             userId,
@@ -641,7 +688,6 @@ function buildHistory(
       content: row.content,
     }));
 
-  // Trim from the oldest side to stay inside the context budget.
   let total = history.reduce(
     (sum, item) => sum + item.content.length,
     0,
