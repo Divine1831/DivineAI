@@ -384,22 +384,22 @@ export function ChatView({
     ) => {
       const payloadText = text.trim();
 
-      // Allow an image or document to be sent without typed text.
-      const hasAttachments = options.regenerate
-        ? Boolean(options.documentIds?.length)
-        : attachments.length > 0;
+      const documentIds = options.regenerate
+        ? options.documentIds ?? []
+        : attachments.map((attachment) => attachment.id);
 
+      // Allow an image or document to be sent without typed text.
       if (
-        (!payloadText && !hasAttachments) ||
+        (!payloadText && documentIds.length === 0) ||
         submitLockRef.current
       ) {
         return;
       }
 
-      // Automatically instruct Gemini when the user sends only an image.
+      // Give the AI an instruction when the user sends only an attachment.
       const messageText =
         payloadText ||
-        "Please analyze the attached image and describe what you see.";
+        "Please analyze the attached image or file. Describe what it contains and explain any important details.";
 
       submitLockRef.current = true;
 
@@ -407,10 +407,13 @@ export function ChatView({
         const id = await ensureConversation();
         if (!id) return;
 
-        // Restore the original attachments when regenerating.
-        const documentIds = options.regenerate
-          ? options.documentIds ?? []
-          : attachments.map((attachment) => attachment.id);
+        // Keep attachment metadata for the API and future regeneration.
+        const submittedAttachments = options.regenerate
+          ? []
+          : attachments.map((attachment) => ({
+              fileId: attachment.id,
+              name: attachment.name,
+            }));
 
         if (!options.regenerate) {
           const optimistic: MessageView = {
@@ -426,6 +429,7 @@ export function ChatView({
             citations: null,
             attachments: attachments.map((attachment) => ({
               id: attachment.id,
+              fileId: attachment.id,
               name: attachment.name,
               mimeType: attachment.mimeType,
             })),
@@ -456,6 +460,7 @@ export function ChatView({
           persona,
           modelId: modelId ?? undefined,
           documentIds,
+          attachments: submittedAttachments,
           regenerate: options.regenerate,
         });
 
@@ -511,12 +516,18 @@ export function ChatView({
         attachments?: {
           id?: string;
           documentId?: string;
+          fileId?: string;
         }[] | null;
       }
     ).attachments;
 
     const documentIds = (messageAttachments ?? [])
-      .map((attachment) => attachment.documentId ?? attachment.id)
+      .map(
+        (attachment) =>
+          attachment.fileId ??
+          attachment.documentId ??
+          attachment.id,
+      )
       .filter((id): id is string => Boolean(id));
 
     void submit(lastUser.content, {
