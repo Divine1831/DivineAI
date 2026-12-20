@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
+
 import { handleError, ok } from "@/lib/http";
 import { db } from "@/db";
 import { generatedImages } from "@/db/schema";
@@ -10,7 +9,7 @@ import { enforceRateLimit } from "@/lib/security/rate-limit";
 import { requireUser } from "@/lib/security/session";
 import { imageRequestSchema, parse } from "@/lib/security/validation";
 import { assertQuota, recordUsage } from "@/lib/usage/quota";
-import { storageRoot } from "@/lib/documents/storage";
+import { storeGeneratedImage } from "@/lib/documents/storage";
 import { redactSecrets } from "@/lib/security/sanitize";
 
 export const runtime = "nodejs";
@@ -22,20 +21,29 @@ export async function GET() {
   try {
     const ctx = await requireUser();
     const images = await listImages(ctx.userId);
-    return ok({ images, enabled: providers.imageGeneration, provider: providers.imageGeneration ? imageProviderConfig.provider : null });
+
+    return ok({
+      images,
+      enabled: providers.imageGeneration,
+      provider: providers.imageGeneration
+        ? imageProviderConfig.provider
+        : null,
+    });
   } catch (error) {
     return handleError(error, "images.list");
   }
 }
 
 /**
- * POST /api/images — generates an image with the configured provider and stores
- * it under data/uploads/<userId>/images/. Never returns a placeholder.
+ * POST /api/images — generates an image with the configured provider
+ * and stores it in private Supabase Storage.
  */
 export async function POST(request: Request) {
   try {
     const ctx = await requireUser();
+
     enforceRateLimit(`images:${ctx.userId}`, 10, 60_000);
+
     await assertQuota(ctx.userId, ctx.user.plan, "image");
 
     if (!providers.imageGeneration) {
@@ -43,43 +51,85 @@ export async function POST(request: Request) {
         new Error(
           "Image generation is not configured on this server. Set IMAGE_PROVIDER (openai|gemini) and IMAGE_PROVIDER_API_KEY, or an OPENAI_API_KEY / GEMINI_API_KEY, to enable the Image Studio.",
         ),
-        { status: 503, code: "provider_not_configured" },
+        {
+          status: 503,
+          code: "provider_not_configured",
+        },
       );
     }
 
-    const input = parse(imageRequestSchema, await request.json().catch(() => ({})));
+    const input = parse(
+      imageRequestSchema,
+      await request.json().catch(() => ({})),
+    );
+
     const provider = getProvider(imageProviderConfig.provider);
+
     if (!provider.generateImage) {
-      throw Object.assign(new Error(`The ${provider.label} adapter does not support image generation.`), { status: 503, code: "unsupported_provider" });
+      throw Object.assign(
+        new Error(
+          `The ${provider.label} adapter does not support image generation.`,
+        ),
+        {
+          status: 503,
+          code: "unsupported_provider",
+        },
+      );
     }
 
     const started = Date.now();
-    const result = await provider.generateImage({ prompt: input.prompt, size: input.size, signal: request.signal });
 
-    const dir = path.join(storageRoot(), ctx.userId, "images");
-    await mkdir(dir, { recursive: true });
+    const result = await provider.generateImage({
+      prompt: input.prompt,
+      size: input.size,
+      signal: request.signal,
+    });
+
     const id = crypto.randomUUID();
-    const extension = result.mimeType === "image/jpeg" ? "jpg" : "png";
-    const relative = path.join(ctx.userId, "images", `${id}.${extension}`);
-    const bytes = Buffer.from(result.base64, "base64");
-    await writeFile(path.join(storageRoot(), relative), bytes);
 
-    const rows = await db
-      .insert(generatedImages)
-      .values({
-        id,
-        userId: ctx.userId,
-        conversationId: input.conversationId ?? null,
-        prompt: redactSecrets(input.prompt),
-        revisedPrompt: result.revisedPrompt ?? null,
-        provider: result.provider,
-        modelId: result.modelId,
-        size: input.size,
-        mimeType: result.mimeType,
-        storagePath: relative,
-        bytes: bytes.byteLength,
-      })
-      .returning();
+    const extension: "jpg" | "png" =
+      result.mimeType === "image/jpeg" ? "jpg" : "png";
+
+    const bytes = Buffer.from(result.base64, "base64");
+
+    // Store the generated image in private Supabase Storage.
+    const storagePath = await storeGeneratedImage(
+      ctx.userId,
+      id,
+      extension,
+      bytes,
+      result.mimeType,
+    );
+
+    let rows;
+
+    try {
+      rows = await db
+        .insert(generatedImages)
+        .values({
+          id,
+          userId: ctx.userId,
+          conversationId: input.conversationId ?? null,
+          prompt: redactSecrets(input.prompt),
+          revisedPrompt: result.revisedPrompt ?? null,
+          provider: result.provider,
+          modelId: result.modelId,
+          size: input.size,
+          mimeType: result.mimeType,
+          storagePath,
+          bytes: bytes.byteLength,
+        })
+        .returning();
+    } catch (databaseError) {
+      // Prevent an orphaned storage object if the database insert fails.
+      const { deleteStoredFile } = await import(
+        "@/lib/documents/storage"
+      );
+
+      await deleteStoredFile(storagePath);
+
+      throw databaseError;
+    }
 
     await recordUsage({
       userId: ctx.userId,
@@ -89,7 +139,17 @@ export async function POST(request: Request) {
       conversationId: input.conversationId ?? null,
       durationMs: Date.now() - started,
     });
-    await audit({ userId: ctx.userId, action: "image.generated", entity: "image", entityId: id, meta: { provider: result.provider, model: result.modelId } });
+
+    await audit({
+      userId: ctx.userId,
+      action: "image.generated",
+      entity: "image",
+      entityId: id,
+      meta: {
+        provider: result.provider,
+        model: result.modelId,
+      },
+    });
 
     return ok({
       image: {
