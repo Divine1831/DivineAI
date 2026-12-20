@@ -41,6 +41,9 @@ export function Composer({
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Allow sending when there is text OR at least one attachment.
+  const hasContent = Boolean(value.trim()) || Boolean(attachments?.length);
+
   useEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
@@ -56,7 +59,7 @@ export function Composer({
   }, [autoFocus]);
 
   const submit = () => {
-    if (streaming || disabled || sendDisabled || !value.trim()) return;
+    if (streaming || disabled || sendDisabled || !hasContent) return;
     onSend();
   };
 
@@ -158,7 +161,7 @@ export function Composer({
               <Button
                 size="sm"
                 onClick={submit}
-                disabled={disabled || sendDisabled || !value.trim()}
+                disabled={disabled || sendDisabled || !hasContent}
                 aria-label="Send message"
                 icon={<ArrowUp className="size-4" />}
               >
