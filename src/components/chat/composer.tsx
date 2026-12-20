@@ -14,6 +14,7 @@ interface Props {
   onStop?: () => void;
   streaming?: boolean;
   disabled?: boolean;
+  sendDisabled?: boolean;
   placeholder?: string;
   attachments?: { id: string; name: string }[];
   onRemoveAttachment?: (id: string) => void;
@@ -23,7 +24,6 @@ interface Props {
   hint?: string;
 }
 
-/** Responsive auto-growing composer with voice input, attachments, send and stop controls. */
 export function Composer({
   value,
   onChange,
@@ -31,6 +31,7 @@ export function Composer({
   onStop,
   streaming,
   disabled,
+  sendDisabled,
   placeholder = "Ask DIVINE AI anything…",
   attachments,
   onRemoveAttachment,
@@ -40,7 +41,6 @@ export function Composer({
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Automatically resize the message box as the user types.
   useEffect(() => {
     const element = textareaRef.current;
     if (!element) return;
@@ -49,7 +49,6 @@ export function Composer({
     element.style.height = `${Math.min(element.scrollHeight, 260)}px`;
   }, [value]);
 
-  // Focus the message box when requested.
   useEffect(() => {
     if (autoFocus) {
       textareaRef.current?.focus();
@@ -57,13 +56,12 @@ export function Composer({
   }, [autoFocus]);
 
   const submit = () => {
-    if (streaming || disabled || !value.trim()) return;
+    if (streaming || disabled || sendDisabled || !value.trim()) return;
     onSend();
   };
 
   return (
     <div className="relative z-10 w-full min-w-0">
-      {/* Attachments */}
       {attachments?.length ? (
         <div className="mb-2 flex flex-wrap gap-2">
           {attachments.map((attachment) => (
@@ -89,7 +87,6 @@ export function Composer({
         </div>
       ) : null}
 
-      {/* Message input container */}
       <div
         className={cn(
           "w-full min-w-0 rounded-2xl border border-border bg-surface-2 p-2 shadow-[0_16px_40px_-24px_rgba(2,6,23,0.9)] transition",
@@ -119,7 +116,6 @@ export function Composer({
           }}
         />
 
-        {/* Composer controls */}
         <div className="mt-1 flex min-w-0 items-center justify-between gap-2 px-1">
           <div className="flex min-w-0 items-center gap-1">
             {onAttach ? (
@@ -162,7 +158,7 @@ export function Composer({
               <Button
                 size="sm"
                 onClick={submit}
-                disabled={disabled || !value.trim()}
+                disabled={disabled || sendDisabled || !value.trim()}
                 aria-label="Send message"
                 icon={<ArrowUp className="size-4" />}
               >
@@ -173,7 +169,6 @@ export function Composer({
         </div>
       </div>
 
-      {/* Disclaimer */}
       <p className="mt-2 px-1 text-center text-[11px] leading-relaxed text-faint">
         DIVINE AI can make mistakes. Verify important information, and treat
         generated code as a starting point you review before running it.
