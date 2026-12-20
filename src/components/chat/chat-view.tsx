@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -31,7 +32,6 @@ interface Props {
   subheading?: string;
   suggestions?: ChatSuggestion[];
   lockMode?: boolean;
-  /** Called after a new conversation is created so sidebars can refresh. */
   onConversationCreated?: (id: string) => void;
   onConversationChanged?: () => void;
 }
@@ -87,12 +87,15 @@ export function ChatView({
   const [attachOpen, setAttachOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<{ id: string; content: string } | null>(null);
+
   const scrollerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const submitLockRef = useRef(false);
 
   /* --------------------------- bootstrap metadata -------------------------- */
   useEffect(() => {
     let cancelled = false;
+
     (async () => {
       try {
         const response = await fetch("/api/models");
@@ -102,10 +105,13 @@ export function ChatView({
           personas: PersonaMeta[];
           configuration?: { missing?: string[] };
         };
+
         if (cancelled) return;
+
         setModels(data.models ?? []);
         setModes(data.modes ?? []);
         setPersonas(data.personas ?? []);
+
         if (!data.models?.length) {
           setNotice(
             data.configuration?.missing?.length
@@ -113,14 +119,19 @@ export function ChatView({
               : "No AI provider is configured on this server yet.",
           );
         }
+
         const allowed = (data.models ?? []).filter((model) => model.allowed !== false);
+
         if (allowed.length && !allowed.some((model) => model.id === modelId)) {
           setModelId(allowed[0].id);
         }
       } catch {
-        if (!cancelled) setNotice("Could not load the model catalogue from the server.");
+        if (!cancelled) {
+          setNotice("Could not load the model catalogue from the server.");
+        }
       }
     })();
+
     return () => {
       cancelled = true;
     };
@@ -132,17 +143,46 @@ export function ChatView({
     async (id: string) => {
       setLoading(true);
       setLoadError(null);
+
       try {
         const response = await fetch(`/api/conversations/${id}`);
-        const data = (await response.json()) as { ok: boolean; error?: string; conversation?: { title: string; mode: AiMode; persona: PersonaId; modelId: string | null }; messages?: MessageView[] };
-        if (!response.ok || !data.ok) throw new Error(data.error ?? "Could not load this conversation.");
+
+        const data = (await response.json()) as {
+          ok: boolean;
+          error?: string;
+          conversation?: {
+            title: string;
+            mode: AiMode;
+            persona: PersonaId;
+            modelId: string | null;
+          };
+          messages?: MessageView[];
+        };
+
+        if (!response.ok || !data.ok) {
+          throw new Error(data.error ?? "Could not load this conversation.");
+        }
+
         setMessages(data.messages ?? []);
         setTitle(data.conversation?.title ?? "Conversation");
-        if (data.conversation?.mode && !lockMode) setMode(data.conversation.mode);
-        if (data.conversation?.persona) setPersona(data.conversation.persona);
-        if (data.conversation?.modelId) setModelId(data.conversation.modelId);
+
+        if (data.conversation?.mode && !lockMode) {
+          setMode(data.conversation.mode);
+        }
+
+        if (data.conversation?.persona) {
+          setPersona(data.conversation.persona);
+        }
+
+        if (data.conversation?.modelId) {
+          setModelId(data.conversation.modelId);
+        }
       } catch (error) {
-        setLoadError(error instanceof Error ? error.message : "Could not load this conversation.");
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Could not load this conversation.",
+        );
       } finally {
         setLoading(false);
       }
@@ -158,19 +198,25 @@ export function ChatView({
       reset();
       return;
     }
+
     setActiveId(conversationId);
     void loadConversation(conversationId);
   }, [conversationId, loadConversation, reset]);
 
+  /* ---------------------------- load documents ----------------------------- */
   useEffect(() => {
     if (!attachOpen) return;
+
     (async () => {
       try {
         const response = await fetch("/api/documents");
-        const data = (await response.json()) as { documents?: DocumentSummary[] };
+        const data = (await response.json()) as {
+          documents?: DocumentSummary[];
+        };
+
         setDocuments(data.documents ?? []);
       } catch {
-        /* surfaced in the modal */
+        // Document loading errors are handled by the modal UI.
       }
     })();
   }, [attachOpen]);
@@ -179,102 +225,188 @@ export function ChatView({
   useEffect(() => {
     const element = scrollerRef.current;
     if (!element) return;
+
     element.scrollTop = element.scrollHeight;
   }, [messages.length, stream.text, stream.streaming]);
 
   /* ---------------------------------- send --------------------------------- */
   const ensureConversation = useCallback(async (): Promise<string | null> => {
     if (activeId) return activeId;
+
     try {
       const response = await fetch("/api/conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, persona, modelId, projectId: projectId ?? null }),
+        body: JSON.stringify({
+          mode,
+          persona,
+          modelId,
+          projectId: projectId ?? null,
+        }),
       });
-      const data = (await response.json()) as { ok: boolean; error?: string; conversation?: { id: string } };
-      if (!response.ok || !data.conversation) throw new Error(data.error ?? "Could not start a new conversation.");
+
+      const data = (await response.json()) as {
+        ok: boolean;
+        error?: string;
+        conversation?: { id: string };
+      };
+
+      if (!response.ok || !data.conversation) {
+        throw new Error(data.error ?? "Could not start a new conversation.");
+      }
+
       setActiveId(data.conversation.id);
       onConversationCreated?.(data.conversation.id);
-      if (!presetMode) router.replace(`/app/c/${data.conversation.id}`, { scroll: false });
+
+      if (!presetMode) {
+        router.replace(`/app/c/${data.conversation.id}`, {
+          scroll: false,
+        });
+      }
+
       return data.conversation.id;
     } catch (error) {
-      toast.error("Could not start a conversation", error instanceof Error ? error.message : undefined);
+      toast.error(
+        "Could not start a conversation",
+        error instanceof Error ? error.message : undefined,
+      );
       return null;
     }
-  }, [activeId, mode, persona, modelId, projectId, onConversationCreated, presetMode, router, toast]);
+  }, [
+    activeId,
+    mode,
+    persona,
+    modelId,
+    projectId,
+    onConversationCreated,
+    presetMode,
+    router,
+    toast,
+  ]);
 
   const submit = useCallback(
     async (text: string, options: { regenerate?: boolean } = {}) => {
-      const id = await ensureConversation();
-      if (!id) return;
-      const payloadText = options.regenerate ? text : text;
+      const payloadText = text.trim();
 
-      if (!options.regenerate) {
-        const optimistic: MessageView = {
-          id: `temp-${Date.now()}`,
-          role: "user",
-          content: payloadText,
-          status: "complete",
-          error: null,
-          modelId,
-          provider: null,
+      if (!payloadText || submitLockRef.current) return;
+
+      submitLockRef.current = true;
+
+      try {
+        const id = await ensureConversation();
+        if (!id) return;
+
+        // Save document IDs before clearing selected attachments.
+        const documentIds = attachments.map((attachment) => attachment.id);
+
+        if (!options.regenerate) {
+          const optimistic: MessageView = {
+            id: `temp-${Date.now()}`,
+            role: "user",
+            content: payloadText,
+            status: "complete",
+            error: null,
+            modelId,
+            provider: null,
+            mode,
+            persona,
+            citations: null,
+            attachments: null,
+            feedback: null,
+            promptTokens: 0,
+            completionTokens: 0,
+            createdAt: new Date().toISOString(),
+          };
+
+          setMessages((current) => [
+            ...current.filter((message) => !message.id.startsWith("temp-")),
+            optimistic,
+          ]);
+        }
+
+        setInput("");
+        setAttachments([]);
+
+        const result = await send({
+          conversationId: id,
+          message: payloadText,
           mode,
           persona,
-          citations: null,
-          attachments: null,
-          feedback: null,
-          promptTokens: 0,
-          completionTokens: 0,
-          createdAt: new Date().toISOString(),
-        };
-        setMessages((current) => [...current.filter((message) => !message.id.startsWith("temp-")), optimistic]);
+          modelId: modelId ?? undefined,
+          documentIds,
+          regenerate: options.regenerate,
+        });
+
+        await loadConversation(id);
+
+        // Clear completed stream text to prevent displaying the same
+        // assistant response twice: once from the database and once from state.
+        reset();
+
+        void refresh();
+        onConversationChanged?.();
+
+        if (result.error) {
+          toast.error("DIVINE AI could not answer", result.error);
+        }
+
+        return result;
+      } finally {
+        submitLockRef.current = false;
       }
-      setInput("");
-      setAttachments([]);
-
-      const result = await send({
-        conversationId: id,
-        message: payloadText,
-        mode,
-        persona,
-        modelId: modelId ?? undefined,
-        documentIds: attachments.map((attachment) => attachment.id),
-        regenerate: options.regenerate,
-      });
-
-      await loadConversation(id);
-      void refresh();
-      onConversationChanged?.();
-      if (result.error) toast.error("DIVINE AI could not answer", result.error);
-      return result;
     },
-    [attachments, ensureConversation, loadConversation, mode, modelId, onConversationChanged, persona, refresh, send, toast],
+    [
+      attachments,
+      ensureConversation,
+      loadConversation,
+      mode,
+      modelId,
+      onConversationChanged,
+      persona,
+      refresh,
+      reset,
+      send,
+      toast,
+    ],
   );
 
   const regenerate = useCallback(() => {
-    const lastUser = [...messages].reverse().find((message) => message.role === "user");
+    const lastUser = [...messages]
+      .reverse()
+      .find((message) => message.role === "user");
+
     if (!lastUser) {
       toast.info("Nothing to regenerate yet", "Send a message first.");
       return;
     }
+
     void submit(lastUser.content, { regenerate: true });
   }, [messages, submit, toast]);
 
+  /* ----------------------------- message actions --------------------------- */
   const patchMessage = useCallback(
     async (messageId: string, body: Record<string, unknown>) => {
       if (!activeId) return;
+
       try {
-        const response = await fetch(`/api/conversations/${activeId}/messages/${messageId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
+        const response = await fetch(
+          `/api/conversations/${activeId}/messages/${messageId}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+
         if (!response.ok) {
           const data = (await response.json()) as { error?: string };
           throw new Error(data.error ?? "Update failed.");
         }
       } catch (error) {
-        toast.error("Could not update the message", error instanceof Error ? error.message : undefined);
+        toast.error(
+          "Could not update the message",
+          error instanceof Error ? error.message : undefined,
+        );
       }
     },
     [activeId, toast],
@@ -283,7 +415,13 @@ export function ChatView({
   const onFeedback = useCallback(
     async (message: MessageView, rating: "up" | "down") => {
       const next = message.feedback === rating ? null : rating;
-      setMessages((current) => current.map((item) => (item.id === message.id ? { ...item, feedback: next } : item)));
+
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === message.id ? { ...item, feedback: next } : item,
+        ),
+      );
+
       await patchMessage(message.id, { feedback: next });
     },
     [patchMessage],
@@ -292,83 +430,178 @@ export function ChatView({
   const onDeleteMessage = useCallback(
     async (message: MessageView) => {
       if (!activeId) return;
-      await fetch(`/api/conversations/${activeId}/messages/${message.id}`, { method: "DELETE" });
-      setMessages((current) => current.filter((item) => item.id !== message.id));
+
+      await fetch(
+        `/api/conversations/${activeId}/messages/${message.id}`,
+        { method: "DELETE" },
+      );
+
+      setMessages((current) =>
+        current.filter((item) => item.id !== message.id),
+      );
     },
     [activeId],
   );
 
   const onSaveEdit = useCallback(async () => {
     if (!editing || !activeId) return;
+
     await patchMessage(editing.id, { content: editing.content });
+
     const id = editing.id;
     setEditing(null);
-    setMessages((current) => current.map((item) => (item.id === id ? { ...item, content: editing.content } : item)));
+
+    setMessages((current) =>
+      current.map((item) =>
+        item.id === id
+          ? { ...item, content: editing.content }
+          : item,
+      ),
+    );
+
     void submit(editing.content, { regenerate: true });
   }, [activeId, editing, patchMessage, submit]);
 
+  /* ------------------------------ file upload ------------------------------ */
   const uploadDocument = useCallback(
     async (file: File) => {
       setUploading(true);
+
       try {
         const form = new FormData();
         form.append("file", file);
-        if (activeId) form.append("conversationId", activeId);
-        if (projectId) form.append("projectId", projectId);
-        const response = await fetch("/api/documents", { method: "POST", body: form });
-        const data = (await response.json()) as { ok: boolean; error?: string; document?: DocumentSummary & { warning?: string } };
-        if (!response.ok || !data.document) throw new Error(data.error ?? "Upload failed.");
-        setDocuments((current) => [data.document as DocumentSummary, ...current]);
-        setAttachments((current) => [...current.filter((item) => item.id !== data.document!.id), data.document as DocumentSummary]);
-        if (data.document.warning) toast.info("Uploaded with a warning", data.document.warning);
-        else toast.success("Document ready", data.document.name);
+
+        if (activeId) {
+          form.append("conversationId", activeId);
+        }
+
+        if (projectId) {
+          form.append("projectId", projectId);
+        }
+
+        const response = await fetch("/api/documents", {
+          method: "POST",
+          body: form,
+        });
+
+        const data = (await response.json()) as {
+          ok: boolean;
+          error?: string;
+          document?: DocumentSummary & { warning?: string };
+        };
+
+        if (!response.ok || !data.document) {
+          throw new Error(data.error ?? "Upload failed.");
+        }
+
+        setDocuments((current) => [
+          data.document as DocumentSummary,
+          ...current,
+        ]);
+
+        setAttachments((current) => [
+          ...current.filter((item) => item.id !== data.document!.id),
+          data.document as DocumentSummary,
+        ]);
+
+        if (data.document.warning) {
+          toast.info("Uploaded with a warning", data.document.warning);
+        } else {
+          toast.success("Document ready", data.document.name);
+        }
       } catch (error) {
-        toast.error("Upload failed", error instanceof Error ? error.message : undefined);
+        toast.error(
+          "Upload failed",
+          error instanceof Error ? error.message : undefined,
+        );
       } finally {
         setUploading(false);
-        if (fileInputRef.current) fileInputRef.current.value = "";
+
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
       }
     },
     [activeId, projectId, toast],
   );
 
-  const visibleMessages = useMemo(() => messages.filter((message) => message.role === "user" || message.role === "assistant"), [messages]);
-  const streamingMessage: MessageView | null = stream.streaming || stream.text || stream.error
-    ? {
-        id: stream.meta?.messageId ?? "streaming",
-        role: "assistant",
-        content: stream.text,
-        status: stream.error ? "error" : stream.streaming ? "streaming" : "complete",
-        error: stream.error,
-        modelId: stream.meta?.model ?? modelId,
-        provider: stream.meta?.provider ?? null,
-        mode,
-        persona,
-        citations: stream.citations.length ? stream.citations : null,
-        attachments: null,
-        feedback: null,
-        promptTokens: 0,
-        completionTokens: 0,
-        createdAt: new Date().toISOString(),
-      }
-    : null;
+  /* ---------------------------- rendered messages -------------------------- */
+  const visibleMessages = useMemo(
+    () =>
+      messages.filter(
+        (message) =>
+          message.role === "user" || message.role === "assistant",
+      ),
+    [messages],
+  );
 
-  const showWelcome = visibleMessages.length === 0 && !streamingMessage && !loading;
-  const grouped = useMemo(() => groupByDay(visibleMessages, (message) => message.createdAt), [visibleMessages]);
+  const streamingMessage: MessageView | null =
+    stream.streaming || stream.text || stream.error
+      ? {
+          id: stream.meta?.messageId ?? "streaming",
+          role: "assistant",
+          content: stream.text,
+          status: stream.error
+            ? "error"
+            : stream.streaming
+              ? "streaming"
+              : "complete",
+          error: stream.error,
+          modelId: stream.meta?.model ?? modelId,
+          provider: stream.meta?.provider ?? null,
+          mode,
+          persona,
+          citations: stream.citations.length
+            ? stream.citations
+            : null,
+          attachments: null,
+          feedback: null,
+          promptTokens: 0,
+          completionTokens: 0,
+          createdAt: new Date().toISOString(),
+        }
+      : null;
+
+  const showWelcome =
+    visibleMessages.length === 0 && !streamingMessage && !loading;
+
+  const grouped = useMemo(
+    () => groupByDay(visibleMessages, (message) => message.createdAt),
+    [visibleMessages],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Header */}
       <header className="flex flex-wrap items-center gap-2 border-b border-border bg-bg/70 px-3 py-2.5 backdrop-blur sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <h1 className="truncate text-sm font-semibold text-text">{title}</h1>
+          <h1 className="truncate text-sm font-semibold text-text">
+            {title}
+          </h1>
+
           {projectId ? <Badge tone="accent">project</Badge> : null}
           {stream.streaming ? <Badge tone="primary">generating</Badge> : null}
         </div>
+
         <div className="flex flex-wrap items-center gap-1.5">
-          {!lockMode && modes.length ? <ModeSelect modes={modes} value={mode} onChange={setMode} /> : null}
-          {personas.length ? <PersonaSelect personas={personas} value={persona} onChange={setPersona} /> : null}
-          <ModelSelect models={models} value={modelId} onChange={setModelId} planRestricted={user?.plan === "free"} />
+          {!lockMode && modes.length ? (
+            <ModeSelect modes={modes} value={mode} onChange={setMode} />
+          ) : null}
+
+          {personas.length ? (
+            <PersonaSelect
+              personas={personas}
+              value={persona}
+              onChange={setPersona}
+            />
+          ) : null}
+
+          <ModelSelect
+            models={models}
+            value={modelId}
+            onChange={setModelId}
+            planRestricted={user?.plan === "free"}
+          />
         </div>
       </header>
 
@@ -376,19 +609,37 @@ export function ChatView({
       <div ref={scrollerRef} className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-3 pb-6 pt-4 sm:px-5">
           {notice ? (
-            <div className="mb-4 flex items-start gap-3 rounded-xl border border-warning/35 bg-warning/8 p-3.5" role="status">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <div
+              className="mb-4 flex items-start gap-3 rounded-xl border border-warning/35 bg-warning/8 p-3.5"
+              role="status"
+            >
+              <AlertTriangle
+                className="mt-0.5 size-4 shrink-0 text-warning"
+                aria-hidden
+              />
+
               <div className="text-xs leading-relaxed text-warning">
                 <p className="font-medium">Provider configuration required</p>
-                <p className="mt-1 text-muted">{notice} DIVINE AI never fabricates answers, so chat stays disabled until a key is present.</p>
+                <p className="mt-1 text-muted">
+                  {notice} DIVINE AI never fabricates answers, so chat stays
+                  disabled until a key is present.
+                </p>
               </div>
             </div>
           ) : null}
 
           {user && user.quota.blocked ? (
-            <div className="mb-4 rounded-xl border border-danger/35 bg-danger/8 p-3.5 text-xs leading-relaxed text-danger" role="alert">
-              <p className="font-medium">{user.quota.reason ?? "Usage limit reached."}</p>
-              <p className="mt-1 text-muted">Upgrade from Settings → Billing for higher daily and monthly limits.</p>
+            <div
+              className="mb-4 rounded-xl border border-danger/35 bg-danger/8 p-3.5 text-xs leading-relaxed text-danger"
+              role="alert"
+            >
+              <p className="font-medium">
+                {user.quota.reason ?? "Usage limit reached."}
+              </p>
+              <p className="mt-1 text-muted">
+                Upgrade from Settings → Billing for higher daily and monthly
+                limits.
+              </p>
             </div>
           ) : null}
 
@@ -404,7 +655,11 @@ export function ChatView({
               title="Could not open this conversation"
               description={loadError}
               action={
-                <Button variant="outline" size="sm" onClick={() => activeId && loadConversation(activeId)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => activeId && loadConversation(activeId)}
+                >
                   Retry
                 </Button>
               }
@@ -416,8 +671,14 @@ export function ChatView({
               suggestions={suggestions ?? DEFAULT_SUGGESTIONS}
               modelsAvailable={models.length > 0}
               onPick={(suggestion) => {
-                if (suggestion.mode && !lockMode) setMode(suggestion.mode);
-                if (suggestion.persona) setPersona(suggestion.persona);
+                if (suggestion.mode && !lockMode) {
+                  setMode(suggestion.mode);
+                }
+
+                if (suggestion.persona) {
+                  setPersona(suggestion.persona);
+                }
+
                 void submit(suggestion.prompt);
               }}
             />
@@ -426,18 +687,43 @@ export function ChatView({
               {Object.entries(grouped).map(([day, items]) => (
                 <div key={day}>
                   <div className="sticky top-0 z-10 -mx-1 flex justify-center bg-gradient-to-b from-bg via-bg/95 to-transparent py-2">
-                    <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-faint">{day}</span>
+                    <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-faint">
+                      {day}
+                    </span>
                   </div>
+
                   {items.map((message, index) => (
                     <MessageItem
                       key={message.id}
                       message={message}
                       isLast={index === items.length - 1 && !streamingMessage}
                       onRegenerate={!lockMode ? regenerate : undefined}
-                      onEdit={message.role === "user" ? () => setEditing({ id: message.id, content: message.content }) : undefined}
-                      onDelete={message.id.startsWith("temp-") ? undefined : () => void onDeleteMessage(message)}
-                      onFeedback={message.role === "assistant" ? (rating) => void onFeedback(message, rating) : undefined}
-                      onSpeak={message.role === "assistant" && speechSupported && user?.settings.voiceEnabled !== false ? (text) => speak(text) : undefined}
+                      onEdit={
+                        message.role === "user"
+                          ? () =>
+                              setEditing({
+                                id: message.id,
+                                content: message.content,
+                              })
+                          : undefined
+                      }
+                      onDelete={
+                        message.id.startsWith("temp-")
+                          ? undefined
+                          : () => void onDeleteMessage(message)
+                      }
+                      onFeedback={
+                        message.role === "assistant"
+                          ? (rating) => void onFeedback(message, rating)
+                          : undefined
+                      }
+                      onSpeak={
+                        message.role === "assistant" &&
+                        speechSupported &&
+                        user?.settings.voiceEnabled !== false
+                          ? (text) => speak(text)
+                          : undefined
+                      }
                     />
                   ))}
                 </div>
@@ -446,8 +732,15 @@ export function ChatView({
               {streamingMessage ? (
                 streamingMessage.content || streamingMessage.error ? (
                   <div className="space-y-2">
-                    <MessageItem message={streamingMessage} streaming isLast />
-                    {stream.tools.length ? <ToolTrail tools={stream.tools} /> : null}
+                    <MessageItem
+                      message={streamingMessage}
+                      streaming
+                      isLast
+                    />
+
+                    {stream.tools.length ? (
+                      <ToolTrail tools={stream.tools} />
+                    ) : null}
                   </div>
                 ) : (
                   <StreamingPlaceholder status={stream.status} />
@@ -467,12 +760,30 @@ export function ChatView({
             onSend={() => void submit(input)}
             onStop={stop}
             streaming={stream.streaming}
-            disabled={models.length === 0 || Boolean(user?.quota.blocked)}
-            placeholder={presetMode === "research" ? "What should DIVINE AI research? Sources will be cited…" : presetMode === "coding" ? "Describe the code, bug or architecture question…" : "Ask DIVINE AI anything…"}
-            attachments={attachments.map((attachment) => ({ id: attachment.id, name: attachment.name }))}
-            onRemoveAttachment={(id) => setAttachments((current) => current.filter((item) => item.id !== id))}
+            disabled={models.length === 0}
+            sendDisabled={Boolean(user?.quota.blocked)}
+            placeholder={
+              presetMode === "research"
+                ? "What should DIVINE AI research? Sources will be cited…"
+                : presetMode === "coding"
+                  ? "Describe the code, bug or architecture question…"
+                  : "Ask DIVINE AI anything…"
+            }
+            attachments={attachments.map((attachment) => ({
+              id: attachment.id,
+              name: attachment.name,
+            }))}
+            onRemoveAttachment={(id) =>
+              setAttachments((current) =>
+                current.filter((item) => item.id !== id),
+              )
+            }
             onAttach={() => setAttachOpen(true)}
-            hint={user ? `${Math.max(0, user.quota.dailyLimit - user.quota.dailyUsed)} messages left today` : undefined}
+            hint={
+              user
+                ? `${Math.max(0, user.quota.dailyLimit - user.quota.dailyUsed)} messages left today`
+                : undefined
+            }
             autoFocus={!conversationId}
           />
         </div>
@@ -486,11 +797,22 @@ export function ChatView({
         description="Uploaded files are private to your account and parsed on the server. Content is treated as untrusted data."
         footer={
           <>
-            <Button variant="ghost" size="sm" onClick={() => setAttachOpen(false)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setAttachOpen(false)}
+            >
               Close
             </Button>
-            <Button size="sm" onClick={() => setAttachOpen(false)} disabled={!attachments.length} icon={<Send className="size-3.5" />}>
-              Use {attachments.length || ""} file{attachments.length === 1 ? "" : "s"}
+
+            <Button
+              size="sm"
+              onClick={() => setAttachOpen(false)}
+              disabled={!attachments.length}
+              icon={<Send className="size-3.5" />}
+            >
+              Use {attachments.length || ""} file
+              {attachments.length === 1 ? "" : "s"}
             </Button>
           </>
         }
@@ -507,39 +829,81 @@ export function ChatView({
                 if (file) void uploadDocument(file);
               }}
             />
-            <Button variant="outline" size="sm" loading={uploading} onClick={() => fileInputRef.current?.click()} icon={<Upload className="size-3.5" />}>
+
+            <Button
+              variant="outline"
+              size="sm"
+              loading={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              icon={<Upload className="size-3.5" />}
+            >
               Upload a file
             </Button>
-            <span className="text-[11px] text-faint">PDF, DOCX, TXT, CSV, XLSX, PPTX, images and source files.</span>
+
+            <span className="text-[11px] text-faint">
+              PDF, DOCX, TXT, CSV, XLSX, PPTX, images and source files.
+            </span>
           </div>
 
           {documents.length === 0 ? (
-            <EmptyState icon={<FileText className="size-5" />} title="No documents yet" description="Upload a file to ask questions about it, summarise it or extract structured data." />
+            <EmptyState
+              icon={<FileText className="size-5" />}
+              title="No documents yet"
+              description="Upload a file to ask questions about it, summarise it or extract structured data."
+            />
           ) : (
             <ul className="max-h-72 space-y-1.5 overflow-y-auto">
               {documents.map((document) => {
-                const selected = attachments.some((item) => item.id === document.id);
+                const selected = attachments.some(
+                  (item) => item.id === document.id,
+                );
+
                 return (
                   <li key={document.id}>
                     <button
                       type="button"
                       onClick={() =>
-                        setAttachments((current) => (selected ? current.filter((item) => item.id !== document.id) : [...current, document]))
+                        setAttachments((current) =>
+                          selected
+                            ? current.filter(
+                                (item) => item.id !== document.id,
+                              )
+                            : [...current, document],
+                        )
                       }
                       className={cn(
                         "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition",
-                        selected ? "border-primary/60 bg-primary-soft" : "border-border bg-surface-2 hover:border-border-strong",
+                        selected
+                          ? "border-primary/60 bg-primary-soft"
+                          : "border-border bg-surface-2 hover:border-border-strong",
                       )}
                       aria-pressed={selected}
                     >
-                      <FileText className={cn("size-4 shrink-0", selected ? "text-primary" : "text-muted")} aria-hidden />
+                      <FileText
+                        className={cn(
+                          "size-4 shrink-0",
+                          selected ? "text-primary" : "text-muted",
+                        )}
+                        aria-hidden
+                      />
+
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium text-text">{document.name}</span>
+                        <span className="block truncate text-[13px] font-medium text-text">
+                          {document.name}
+                        </span>
+
                         <span className="mt-0.5 block text-[11px] text-faint">
-                          {document.status === "ready" ? `${document.textLength.toLocaleString()} characters extracted` : document.status === "limited" ? "limited text extracted" : "no text extracted"}
+                          {document.status === "ready"
+                            ? `${document.textLength.toLocaleString()} characters extracted`
+                            : document.status === "limited"
+                              ? "limited text extracted"
+                              : "no text extracted"}
                         </span>
                       </span>
-                      {selected ? <Badge tone="primary">attached</Badge> : null}
+
+                      {selected ? (
+                        <Badge tone="primary">attached</Badge>
+                      ) : null}
                     </button>
                   </li>
                 );
@@ -557,10 +921,19 @@ export function ChatView({
         description="Saving regenerates the answer using the edited message."
         footer={
           <>
-            <Button variant="ghost" size="sm" onClick={() => setEditing(null)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditing(null)}
+            >
               Cancel
             </Button>
-            <Button size="sm" onClick={() => void onSaveEdit()} disabled={!editing?.content.trim()}>
+
+            <Button
+              size="sm"
+              onClick={() => void onSaveEdit()}
+              disabled={!editing?.content.trim()}
+            >
               Save and regenerate
             </Button>
           </>
@@ -568,7 +941,13 @@ export function ChatView({
       >
         <textarea
           value={editing?.content ?? ""}
-          onChange={(event) => setEditing((current) => (current ? { ...current, content: event.target.value } : current))}
+          onChange={(event) =>
+            setEditing((current) =>
+              current
+                ? { ...current, content: event.target.value }
+                : current,
+            )
+          }
           rows={6}
           className="w-full resize-y rounded-xl border border-border bg-surface-2 p-3 text-sm text-text outline-none focus:border-primary"
           aria-label="Edited message"
@@ -576,9 +955,16 @@ export function ChatView({
       </Modal>
 
       {stream.error && !stream.streaming ? (
-        <div className="border-t border-danger/30 bg-danger/8 px-4 py-2 text-center text-xs text-danger" role="alert">
+        <div
+          className="border-t border-danger/30 bg-danger/8 px-4 py-2 text-center text-xs text-danger"
+          role="alert"
+        >
           {stream.error}{" "}
-          <button type="button" className="underline decoration-dotted" onClick={regenerate}>
+          <button
+            type="button"
+            className="underline decoration-dotted"
+            onClick={regenerate}
+          >
             Retry
           </button>
         </div>
@@ -587,15 +973,40 @@ export function ChatView({
   );
 }
 
-function ToolTrail({ tools }: { tools: { tool: string; status: string; output?: string }[] }) {
+function ToolTrail({
+  tools,
+}: {
+  tools: { tool: string; status: string; output?: string }[];
+}) {
   return (
     <div className="ml-11 space-y-1.5">
       {tools.map((tool, index) => (
-        <div key={`${tool.tool}-${index}`} className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-[11px] text-muted">
-          {tool.status === "running" ? <Loader2 className="mt-0.5 size-3 animate-spin text-accent" aria-hidden /> : <Wand2 className="mt-0.5 size-3 text-primary" aria-hidden />}
+        <div
+          key={`${tool.tool}-${index}`}
+          className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-[11px] text-muted"
+        >
+          {tool.status === "running" ? (
+            <Loader2
+              className="mt-0.5 size-3 animate-spin text-accent"
+              aria-hidden
+            />
+          ) : (
+            <Wand2
+              className="mt-0.5 size-3 text-primary"
+              aria-hidden
+            />
+          )}
+
           <span className="min-w-0">
-            <span className="font-medium text-text">{tool.tool.replace(/_/g, " ")}</span>
-            {tool.output ? <span className="ml-1.5 text-faint">{tool.output.slice(0, 140)}</span> : null}
+            <span className="font-medium text-text">
+              {tool.tool.replace(/_/g, " ")}
+            </span>
+
+            {tool.output ? (
+              <span className="ml-1.5 text-faint">
+                {tool.output.slice(0, 140)}
+              </span>
+            ) : null}
           </span>
         </div>
       ))}
@@ -620,10 +1031,15 @@ function WelcomePanel({
     <div className="flex flex-col items-center gap-6 py-8 text-center animate-slide-up sm:py-14">
       <div className="flex flex-col items-center gap-3">
         <Logo size={44} />
+
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">{heading ?? "Meet Your New Intelligence."}</h2>
+          <h2 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">
+            {heading ?? "Meet Your New Intelligence."}
+          </h2>
+
           <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            {subheading ?? "One intelligent platform to think, learn, research, code, create, and accomplish more."}
+            {subheading ??
+              "One intelligent platform to think, learn, research, code, create, and accomplish more."}
           </p>
         </div>
       </div>
@@ -640,9 +1056,15 @@ function WelcomePanel({
             <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-surface text-primary transition group-hover:border-primary/40">
               <MessageSquare className="size-3.5" aria-hidden />
             </span>
+
             <span className="min-w-0">
-              <span className="block text-[13px] font-medium text-text">{suggestion.title}</span>
-              <span className="mt-1 block line-clamp-2 text-xs leading-relaxed text-muted">{suggestion.prompt}</span>
+              <span className="block text-[13px] font-medium text-text">
+                {suggestion.title}
+              </span>
+
+              <span className="mt-1 block line-clamp-2 text-xs leading-relaxed text-muted">
+                {suggestion.prompt}
+              </span>
             </span>
           </button>
         ))}
@@ -651,8 +1073,12 @@ function WelcomePanel({
       {!modelsAvailable ? (
         <Card className="w-full max-w-lg border-warning/35 bg-warning/6 p-4 text-left">
           <p className="text-xs leading-relaxed text-muted">
-            <span className="font-semibold text-warning">Chat is waiting on configuration.</span> Add an AI provider key to the server environment
-            (OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY) and reload. DIVINE AI will not invent answers while no model is reachable.
+            <span className="font-semibold text-warning">
+              Chat is waiting on configuration.
+            </span>{" "}
+            Add an AI provider key to the server environment
+            (OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY) and reload.
+            DIVINE AI will not invent answers while no model is reachable.
           </p>
         </Card>
       ) : null}
